@@ -168,22 +168,29 @@ def display_status_message(status_update: str, gui_status_table, root):
 #! MAIN
 def run_analysis(data, file, gui_status_table, root):
     
+    def calculate_current_step_time_diff(data):
+        """Integer value used to calculate the current step window"""
+        time_diff_percentage = 0.05
+        recording_window_duration = float(data.end_stimulation) - float(data.start_stimulation)
+        time_diff = round(recording_window_duration * time_diff_percentage, 0)
+        return time_diff
+
     # ------------------------ Inputs ------------------------
     # Set channels
     channel = int(data.channel_1) #for recording
     channel_c = int(data.channel_2) #for current
 
     # Current steps 
-    #! These are  set to 600 and 601 as that always works
-    # t1_c = float(data.start_current)
-    # t2_c = float(data.end_current)
-    t1_c = 600
-    t2_c = 601
+    #? Calculated based on percentage 
+    time_diff = calculate_current_step_time_diff(data)
+    t1_c = float(data.start_stimulation) + time_diff
+    t2_c = float(data.end_stimulation) - time_diff
 
     # Start and end of stimulation (ms)
     # When does your current injection start and end
     stim_start = float(data.start_stimulation)
     stim_end = float(data.end_stimulation)
+
         
     # ------------------------ For Output ------------------------
     # Establishes location for new folder  (same name as the excel file name)

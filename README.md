@@ -26,7 +26,7 @@ To run the code, the user will need to use python 3.9.1.
     - Google Conda
 2. In conda, select and activate Anaconda Prompt
 3. Create VENV in Conda
-    - In Anaconda Promt, write "conda create --name  env_name python=3.7.3"
+    - In Anaconda Promt, write "conda create --name  env_name python=3.9.1"
     - It will ask the user if the proposed packages are OK to install, type 'y' and hit enter
 4. Activate venv
     - In Anaconda Prompt, write "conda activate env_name"

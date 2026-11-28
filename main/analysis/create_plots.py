@@ -15,7 +15,7 @@ import matplotlib.pyplot as plt
 import warnings
 warnings.filterwarnings("ignore", category=RuntimeWarning)
 
-from utils import verify_negative_sweeps, verify_protocol_channel, verify_recording_channel
+from utils import verify_negative_sweeps, verify_protocol_channel, verify_recording_channel, input_resistance_regression
 
 
 def create_plot_firing_current(abf, abf_c, channel, channel_c, t1_c, t2_c, stim_start, stim_end):
@@ -137,7 +137,7 @@ def create_plot_protocol(abf, abf_c, channel, channel_c):
 def create_plot_current_voltage(abf, abf_c, channel, channel_c, t1_c, t2_c, stim_start, stim_end):
     
     table_m = pd.DataFrame(columns=['Sweep', 'current_pA', 
-                                    'steady_state_voltage_stimend'])  
+                                    'delta_v'])  
     
     for_verification_all_currents = []
     for_verification_all_voltages = []
@@ -165,7 +165,7 @@ def create_plot_current_voltage(abf, abf_c, channel, channel_c, t1_c, t2_c, stim
         # Output features
         feature_values = getFeatureValues(traces,
                                                ['voltage', 'steady_state_voltage_stimend', 
-                                                'current', 'time_constant', 
+                                                'current', 'time_constant', 'voltage_base',
                                                 'sag_amplitude', 
                                                 'sag_ratio1', 'AP_amplitude'],
                                                raise_warnings=None)[0] # If true, returns warnings
@@ -173,14 +173,15 @@ def create_plot_current_voltage(abf, abf_c, channel, channel_c, t1_c, t2_c, stim
         # Optional: create table from the results
         # Use [0] to extract the values from the Spikecount array
         length = len(table_m)
-        if feature_values["AP_amplitude"] is None and current_mean <100:
+        # Only hyperpolarizing (negative current) sweeps without action potentials are used for the input resistance
+        if feature_values["AP_amplitude"] is None and current_mean < 0:
             table_m.loc[length, 'Sweep'] = sweep
-            table_m.loc[length, 'steady_state_voltage_stimend'] = feature_values['steady_state_voltage_stimend'][0]
+            table_m.loc[length, 'delta_v'] = feature_values['steady_state_voltage_stimend'][0] - feature_values['voltage_base'][0]
             table_m.loc[length, 'current_pA'] = current_mean # [] to select the rows of current step
         elif feature_values["AP_amplitude"] is not None:
-            if len(feature_values['AP_amplitude']) <1:
+            if len(feature_values['AP_amplitude']) <1 and current_mean < 0:
                 table_m.loc[length, 'Sweep'] = sweep
-                table_m.loc[length, 'steady_state_voltage_stimend'] = feature_values['steady_state_voltage_stimend'][0]
+                table_m.loc[length, 'delta_v'] = feature_values['steady_state_voltage_stimend'][0] - feature_values['voltage_base'][0]
                 table_m.loc[length, 'current_pA'] = current_mean # [] to select the rows of current step
 
     #  Run Verifications
@@ -190,7 +191,8 @@ def create_plot_current_voltage(abf, abf_c, channel, channel_c, t1_c, t2_c, stim
 
     fig = plt.figure(figsize=(10, 5))
     current = table_m["current_pA"].to_list()
-    voltage = table_m["steady_state_voltage_stimend"].to_list()
+    # Voltage change from the baseline of the same sweep (steady state - baseline)
+    voltage = table_m["delta_v"].to_list()
     
     # I-V graph
     fig.tight_layout()
@@ -199,14 +201,48 @@ def create_plot_current_voltage(abf, abf_c, channel, channel_c, t1_c, t2_c, stim
     ax = fig.add_subplot()
     ax.scatter(current, voltage)
     ax.set_xlabel('Current (pA)', fontsize=16)
-    ax.set_ylabel('Voltage (mV)', fontsize=16)
+    ax.set_ylabel('\u0394V (mV)', fontsize=16)
     ax.tick_params(axis='both', labelsize=12)
     
-    # Linear regression using the function polyfit (degree 1)
-    m, b = np.polyfit(current, voltage, 1)
+    # Linear regression of the voltage change on the current (dV/I if there is only one current)
+    m, b = input_resistance_regression(current, voltage)
     # Plot regression line
     line = np.polyval([m, b], current)
     plt.plot(current, line, color='r')
     ax.set_title(f'Input resistance (GOhm) = {m}')
+
+    return(fig)
+
+
+def create_plot_grouped_current_voltage(regression, neuron_name):
+    """
+    Current-voltage plot of a neuron recorded across several files (regression from create_grouped_neuronal_overview_table).
+    The voltage change (steady state - baseline of the same sweep) of every negative sweep, coloured by file,
+    and the one regression line pooled over all files (its slope is the input resistance).
+    """
+    fig = plt.figure(figsize=(10, 5))
+
+    # I-V graph
+    fig.tight_layout()
+    fig.set_canvas(plt.gcf().canvas)
+
+    ax = fig.add_subplot()
+    all_currents = []
+    for file_name, (current, delta_v) in regression['points_by_file'].items():
+        if len(current) == 0:
+            continue
+        ax.scatter(current, delta_v, label = file_name[:-4])
+        all_currents.extend(current)
+
+    # Regression line over the range of currents of all files
+    current_range = np.array([min(all_currents), max(all_currents)])
+    line = np.polyval([regression['slope'], regression['intercept']], current_range)
+    ax.plot(current_range, line, color = 'r')
+
+    ax.set_xlabel('Current (pA)', fontsize=16)
+    ax.set_ylabel('\u0394V (mV)', fontsize=16)
+    ax.tick_params(axis='both', labelsize=12)
+    ax.legend(fontsize=10)
+    ax.set_title(f'{neuron_name}: Input resistance (GOhm) = {regression["slope"]}')
 
     return(fig)

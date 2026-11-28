@@ -177,8 +177,8 @@ during hyperpolarization. "
 
     # Tooltip
     input_resistance_tp_text = "It indicates how much a neuron depolarizes in response to a steady current.\n\
-It is a measure of excitability, and it is calculated using Ohm's law as Steady membrane voltage/current\n\
-step per sweep."
+It is a measure of excitability, and it is calculated using Ohm's law as\n\
+(Steady membrane voltage - Voltage base)/current step per sweep."
     input_resistance_tp = ttk.Label(top, text="(?)", style  = 'Hover.TLabel')
     input_resistance_tp.grid(row=placement_index, column=4, padx=(0, 10), sticky ='w')
     input_resistance_tp_icon = Hovertip(input_resistance_tp, input_resistance_tp_text, hover_delay=50)

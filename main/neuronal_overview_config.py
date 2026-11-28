@@ -178,7 +178,8 @@ calculated as (Voltage base - steady membrane voltage)/Sag amplitude. This value
     # Tooltip
     membrane_input_resistance_tp_text = "It indicates how much a neuron depolarizes in response to a steady current.\n\
 It is a measure of excitability, and it is calculated as the slope of the linear regression of the\n\
-membrane voltage on the injected current."
+voltage change (steady membrane voltage - voltage base of the same sweep) on the injected current,\n\
+using only hyperpolarizing (negative) current steps without APs. With a single negative current step, it is dV/I."
     membrane_input_resistance_tp = ttk.Label(top, text="(?)", style  = 'Hover.TLabel')
     membrane_input_resistance_tp.grid(row=placement_index, column=2, padx=(0, 10), sticky ='w')
     membrane_input_resistance_tp_icon = Hovertip(membrane_input_resistance_tp, membrane_input_resistance_tp_text, hover_delay=50)
@@ -197,7 +198,9 @@ membrane voltage on the injected current."
     # Tooltip
     membrane_time_constant_tp_text = "The time it takes for the cell membrane's potential to fall to 63% of its final value\n\
 after a small negative current pulse. It is calculated as the average exponential decay of the the membrane voltage \n\
-in response to the injection of hyperpolarizing current steps beetween -50pA and -40pA, in absense of AP. "
+in response to the injection of hyperpolarizing current steps beetween -50pA and -40pA, in absense of AP.\n\
+If there is no such sweep or it can't be fitted, the next smaller negative step is used, then the -50 to -40 pA sweeps\n\
+low-pass filtered at 1 kHz, then the smaller step filtered; otherwise it is left blank. The log shows which was used. "
     membrane_time_constant_tp = ttk.Label(top, text="(?)", style  = 'Hover.TLabel')
     membrane_time_constant_tp.grid(row=placement_index, column=2, padx=(0, 10), sticky ='w')
     membrane_time_constant_tp_icon = Hovertip(membrane_time_constant_tp, membrane_time_constant_tp_text, hover_delay=50)   

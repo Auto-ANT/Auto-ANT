@@ -20,13 +20,14 @@ use_plotting_engine('Agg')
 sys.path.append(os.path.dirname(os.path.abspath(os.path.dirname(__file__))))
 from gui_style_definitions import init_gui_style
 
-from main.analysis.run_model import run_analysis
+from main.analysis.run_model import run_analysis, run_grouped_overview
 
 from firing_properties_config import config_firing_properities_table
 from passive_membrane_properties_config import passive_membrane_properities_table
 from neuronal_overview_config import config_neuronal_overview_table
 from to_reference_info import  to_reference
 from view_logs import  to_logs
+from neuron_mapping import open_mapping_window, mapping_exists, list_abf_files, load_neuron_mapping
 
 from utils import get_resource_path
 
@@ -57,7 +58,8 @@ class data_to_use:
                  channel_1, channel_2, 
                  graph_1_state, graph_2_state, graph_3_state, graph_4_state,
                  ap_table, membrane_table, neuronal_overview_table,
-                 ap_table_file_name, membrane_table_file_name, neuronal_overview_file_name):
+                 ap_table_file_name, membrane_table_file_name, neuronal_overview_file_name,
+                 multiple_files_per_neuron = False):
         
         
         self.input_folder_name = input_folder_name
@@ -80,6 +82,8 @@ class data_to_use:
         self.membrane_table_file_name = membrane_table_file_name
         self.neuronal_overview_table = neuronal_overview_table
         self.neuronal_overview_file_name = neuronal_overview_file_name
+        # Several files belong to the same neuron - the neuronal overview is built per neuron (neuron_mapping.csv)
+        self.multiple_files_per_neuron = multiple_files_per_neuron
 
     # For Debugging
     def present_data(self):
@@ -160,6 +164,10 @@ class data_to_use:
             outcome = run_analysis(self,file,gui_status_table, root)
             list_outcomes.append(outcome)
 
+        # Neuronal overview per neuron, when several files belong to the same neuron
+        if not exit_event.is_set() and self.neuronal_overview_table and self.multiple_files_per_neuron:
+            list_outcomes.append(run_grouped_overview(self, gui_status_table, root))
+
         # Check if the run has been cancelled and updates the label
         if exit_event.is_set():
             status_title.config(text = 'Stopped early',foreground='red')
@@ -223,7 +231,8 @@ def populate_data():
                                     neuronal_overview_table = neuronal_overview_table_state.get(),
                                     ap_table_file_name = ap_table_file_name.get(), 
                                     membrane_table_file_name = membrane_table_file_name.get(),
-                                    neuronal_overview_file_name = neuronal_overview_file_name.get())
+                                    neuronal_overview_file_name = neuronal_overview_file_name.get(),
+                                    multiple_files_per_neuron = multiple_files_per_neuron_state.get())
     return data_for_analysis
 
 def trigger_calculations():
@@ -236,6 +245,12 @@ def trigger_calculations():
         if not validate_and_update_inputs():
             raise TypeError        
         
+        # Several files per neuron needs a saved mapping of files to neurons
+        if multiple_files_per_neuron_state.get() and neuronal_overview_table_state.get() and not mapping_exists(root.input_folder_name):
+            error_text.config(text = 'Map files to neurons first', font=(8))
+            error_text.grid(row=error_text_row, column=4, padx=(0,10), sticky = 'w')
+            return
+
         # if data passes validity checks, remove the errors and past resulsts
         remove_status_and_errors()
 
@@ -292,6 +307,7 @@ def get_and_validate_file_path():
                                                      title = 'Select Folder...')
 
     validate_input_folder()
+    update_mapping_summary()
 
 #! Validations
 def validate_and_update_inputs() -> bool:
@@ -478,6 +494,8 @@ def reset_all_data() -> None:
     remove_status_and_errors() 
     reset_file_image_selections()
     reset_output_table_names()
+    multiple_files_per_neuron_button.deselect()
+    update_mapping_summary()
     
     
 #! ------------------------------ Create the Frame of the GUI ------------------------------
@@ -511,7 +529,7 @@ scale = calculate_scale(target_dpi)
 
 #! ------------------------------ Page Size and Top Info ------------------------------
 
-root.title("Auto ANT")
+root.title("Auto ANT (multi-file)")
 # Initialize the styles in the app. 
 init_gui_style(root)
 root.grid_columnconfigure(0, weight=3, uniform="sample")
@@ -790,6 +808,71 @@ If not specified - "Passive membrane properties".'
 membrane_table_file_name_tp = ttk.Label(root, text=" (?)", style  = 'Hover.TLabel')
 membrane_table_file_name_tp.grid(row=data_rows + 6, column=1, padx=(0, 10), sticky = 'w')
 membrane_table_file_name_icon = Hovertip(membrane_table_file_name_tp, membrane_table_file_name_text, hover_delay=50)
+
+#! ------------ Several files per neuron   ---------------
+def update_mapping_summary() -> None:
+    """Show how many files and neurons the saved mapping of the input folder has"""
+    if hasattr(root, 'input_folder_name') and root.input_folder_name and mapping_exists(root.input_folder_name):
+        try:
+            neurons = load_neuron_mapping(root.input_folder_name, list_abf_files(root.input_folder_name))
+            number_of_files = sum(len(neuron_files) for neuron_files in neurons.values())
+            mapping_summary.config(text = f"{number_of_files} files \u2192 {len(neurons)} neurons")
+        except Exception:
+            mapping_summary.config(text = "Mapping could not be read")
+    else:
+        mapping_summary.config(text = "")
+
+def open_neuron_mapping() -> None:
+    """Open the window for mapping the files of the input folder to neurons"""
+    if not validate_input_folder():
+        error_text.config(text = 'Select an input folder first', font=(8))
+        error_text.grid(row=error_text_row, column=4, padx=(0,10), sticky = 'w')
+        return
+    error_text.grid_forget()
+
+    def mapping_saved(number_of_files, number_of_neurons):
+        update_mapping_summary()
+        multiple_files_per_neuron_button.select()
+
+    open_mapping_window(root.input_folder_name, on_save = mapping_saved)
+
+#? Checkbutton
+multiple_files_per_neuron_state = BooleanVar()
+multiple_files_per_neuron_button = Checkbutton(root, text = "Several files belong to the same neuron", 
+                            variable = multiple_files_per_neuron_state, 
+                            onvalue = True, 
+                            offvalue = False,
+                            anchor = 'w', 
+                            width=200,
+                            font = ('calibri', 13),
+                            background = 'white')
+multiple_files_per_neuron_button.grid(row= data_rows + 7, column=0, padx = (10,0))
+multiple_files_per_neuron_button.deselect()
+
+#? Tooltip
+multiple_files_per_neuron_text = '\
+Tick if two or more files were recorded from the same neuron.\n\
+Use "Map files to neurons..." to give files of the same neuron the same name.\n\
+The neuronal overview table then has one row per neuron, combining its files:\n\
+ - Input resistance: one regression of the voltage change (from the baseline of the same sweep) on the current,\n\
+   pooling the negative steps of all files (dV/I if there is only one negative current)\n\
+ - Sag: sweep with the lowest current over all files (if tied, the first file)\n\
+ - Resting membrane potential: first sweep of the first file\n\
+ - Membrane time constant: -50 to -40 pA sweeps of all files (fallbacks if none can be fitted - see the log)\n\
+ - Rheobase and AP1: lowest current with action potentials over all files\n\
+The passive membrane properties and firing properties tables stay per file.'
+multiple_files_per_neuron_tp = ttk.Label(root, text=" (?)", style  = 'Hover.TLabel')
+multiple_files_per_neuron_tp.grid(row=data_rows + 7, column=1, padx=(0, 10), sticky = 'w')
+multiple_files_per_neuron_icon = Hovertip(multiple_files_per_neuron_tp, multiple_files_per_neuron_text, hover_delay=50)
+
+#? Mapping button and summary
+neuron_mapping_button = ttk.Button(root, 
+                               text='Map files to neurons...', 
+                               command=open_neuron_mapping, 
+                               style = 'FolderNeutral.TButton')
+neuron_mapping_button.grid(row = data_rows + 8, column=0, padx=(30, 0), sticky = 'w')
+mapping_summary = ttk.Label(root, text="", style = "Variable.TLabel")
+mapping_summary.grid(row = data_rows + 8, column=1, padx=(0, 10), sticky = 'w')
 
 #--------- Graph Check Buttons ---------
 graph_rows = 9

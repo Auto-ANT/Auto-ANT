@@ -12,6 +12,16 @@ def init_gui_style(root):
     style.theme_use("clam")
     root.configure(background='white')
 
+    # macOS Dark Mode: newer Tk draws Checkbutton text in the system text colour (white), which is
+    # invisible on the white background. Keep the checkbox text black and draw the window in light mode
+    root.option_add('*Checkbutton.foreground', 'black')
+    root.option_add('*Checkbutton.activeForeground', 'black')
+    try:
+        root.update_idletasks() # The window must exist before its appearance can be set
+        root.tk.call('::tk::unsupported::MacWindowStyle', 'appearance', root._w, 'aqua')
+    except Exception:
+        pass # Not macOS, or Tk without appearance support
+
     # ----------------------------------------------------------------------------------
     # Create Standard Style
 

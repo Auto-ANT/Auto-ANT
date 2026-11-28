@@ -55,6 +55,26 @@ def verify_negative_sweeps(data):
     if np.all(np.array(data) >= 0):
         raise NoNegativeSweepsError('It may be no sweeps fulfilling the requirement for membrane.')
     
+def input_resistance_regression(currents, delta_vs):
+    """
+    Input resistance from hyperpolarizing sweeps: slope of the linear regression of the voltage change
+    (steady state - baseline of the same sweep, mV) on the injected current (pA), in GOhm.
+    With fewer than two different currents a slope can't be fitted, so the mean of dV/I is used instead.
+    Returns the slope and the intercept of the line (0 when dV/I is used)
+        Used by:
+            - Neuronal Overview Table
+            - Current-Voltage linear regression plot"""
+    currents = np.asarray(currents, dtype = float)
+    delta_vs = np.asarray(delta_vs, dtype = float)
+
+    if len(currents) == 0:
+        raise NoNegativeSweepsError('It may be no sweeps fulfilling the requirement for membrane.')
+    if len(np.unique(currents)) < 2:
+        return float(np.mean(delta_vs/currents)), 0.0
+
+    slope, intercept = np.polyfit(currents, delta_vs, 1)
+    return slope, intercept
+
 def verify_recording_channel(data):
     """If the standard deviation for each sweep is less than 1 for all sweeps
         it indicates the incorrect recording channel
